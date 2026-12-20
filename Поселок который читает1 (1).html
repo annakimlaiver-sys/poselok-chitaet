@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Поселок, который читает</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonts: Cormorant Garamond & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Nunito:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#F5F2EB',
+            creamDark: '#ECE8DE',
+            sageLight: '#E8EFE6',
+            sage: '#D5E2D1',
+            sageDeep: '#5D8265',
+            sageDark: '#3B5441',
+            oliveText: '#4A4A42',
+            oliveMuted: '#636E5F',
+            pastelPeach: '#F3E5D8',
+            pastelYellow: '#F4F2D0',
+            pastelBlue: '#DCEBF0',
+            pastelMint: '#E2EFE0',
+          },
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Nunito"', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F5F2EB;
+      color: #4A4A42;
+      font-family: 'Nunito', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, .font-display {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+
+    .fade-in {
+      animation: fadeIn 0.35s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Clean placeholder for empty contenteditable fields */
+    [data-editable]:empty::before {
+      content: attr(data-placeholder);
+      opacity: 0.6;
+      font-style: italic;
+    }
+
+    /* Edit mode visual cues */
+    body.edit-mode [data-editable] {
+      outline: 2px dashed #5D8265;
+      outline-offset: 4px;
+      border-radius: 10px;
+      cursor: text;
+      min-height: 1.5em;
+      padding: 2px 6px;
+      transition: background-color 0.2s;
+    }
+    body.edit-mode [data-editable]:hover {
+      background-color: rgba(93, 130, 101, 0.12);
+    }
+    body.edit-mode [data-editable]:focus {
+      outline: 2px solid #3B5441;
+      background-color: rgba(255, 255, 255, 0.85);
+    }
+
+    /* Hide editor controls when NOT in edit mode */
+    body:not(.edit-mode) .edit-only {
+      display: none !important;
+    }
+
+    /* Speech bubble for reviews */
+    .review-bubble {
+      position: relative;
+      background: #FAF8F3;
+      border: 1.5px solid #3B5441;
+      border-radius: 22px;
+      box-shadow: 0 6px 0 rgba(59, 84, 65, 0.14);
+    }
+    .review-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -12px;
+      left: 32px;
+      width: 20px;
+      height: 20px;
+      background: #FAF8F3;
+      border-right: 1.5px solid #3B5441;
+      border-bottom: 1.5px solid #3B5441;
+      transform: rotate(45deg);
+    }
+
+    .photo-slot {
+      border: 2px dashed #8DA891;
+      background-color: rgba(245, 242, 235, 0.8);
+      border-radius: 20px;
+      transition: all 0.2s ease;
+    }
+    body.edit-mode .photo-slot:hover {
+      border-color: #5D8265;
+      background-color: rgba(213, 226, 209, 0.55);
+      cursor: pointer;
+    }
+    body:not(.edit-mode) .photo-slot {
+      cursor: default;
+    }
+
+    /* Header logo slot: clean borderless look in view mode, dashed cue only in edit mode */
+    #header-logo-slot {
+      border: 2px solid transparent;
+    }
+    body.edit-mode #header-logo-slot {
+      border: 2px dashed #5D8265;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-sageDark text-white px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold"></div>
+
+  <!-- Hidden global file input for uploading images -->
+  <input type="file" id="global-image-input" accept="image/*" class="hidden" />
+
+  <!-- Edit Mode Top Toolbar -->
+  <div id="edit-bar" class="hidden sticky top-0 z-50 bg-sageDark text-white px-4 py-2.5 text-xs sm:text-sm shadow-md">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+  <!-- Edit Mode Top Toolbar (ONLY visible to authenticated editor) -->
+  <div id="edit-bar" class="hidden sticky top-0 z-50 bg-sageDark text-white px-4 py-2.5 text-xs sm:text-sm shadow-md">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-pastelYellow animate-pulse"></span>
+        <span><strong>Режим редактора (Firebase: онлайн)</strong></span>
+        <span id="cloud-status" class="ml-2 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold">Синхронизация...</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="edit-toggle-btn" onclick="toggleEditMode()" class="px-3.5 py-1.5 rounded-full bg-pastelMint text-oliveText hover:bg-white transition font-bold">
+          <span id="edit-toggle-label">Редактировать</span>
+        </button>
+        <button onclick="openHelpModal()" class="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 transition font-semibold">Памятка редактора (3 шага)</button>
+        <button onclick="openSocialsModal()" class="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 transition font-semibold">Ссылки на ВКонтакте и Макс</button>
+        <button onclick="exportData()" class="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 transition font-semibold">Экспорт JSON</button>
+        <button onclick="document.getElementById('import-json-input').click()" class="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 transition font-semibold">Импорт JSON</button>
+        <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importData(event)" />
+        <button onclick="signOutEditor()" class="px-3 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white transition font-semibold">Выйти</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER & NAVIGATION -->
+  <header class="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b border-sage/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-20 gap-4">
+        <!-- Brand & THE ONLY Logo Slot -->
+        <div class="flex items-center gap-3 cursor-pointer shrink-0" onclick="navigateTo('home')">
+          <div id="header-logo-slot" onclick="event.stopPropagation(); handleLogoClick();" class="w-12 h-12 rounded-2xl bg-sageLight/80 flex items-center justify-center overflow-hidden transition shrink-0"></div>
+          <div>
+            <div class="font-display text-2xl sm:text-[26px] font-bold text-oliveText leading-none">
+              Поселок, который читает
+            </div>
+            <div class="text-[11px] text-oliveMuted font-semibold mt-0.5" data-editable="siteSubtitle" data-placeholder="Подзаголовок проекта"></div>
+          </div>
+        </div>
+
+        <!-- Mobile Menu Toggle (No edit buttons shown here for visitors) -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="toggleMobileMenu()" class="lg:hidden p-2 rounded-xl border border-sage text-oliveText hover:bg-sageLight/60" aria-label="Меню">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Row -->
+      <nav id="desktop-nav" class="hidden lg:flex items-center gap-1 pb-3 pt-1 flex-wrap justify-center text-[13px] font-semibold"></nav>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <nav id="mobile-nav" class="hidden lg:hidden border-t border-sage/60 bg-cream px-4 py-3 space-y-1"></nav>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main id="app-content" class="flex-grow"></main>
+
+  <!-- Wavy divider before footer -->
+  <div class="w-full overflow-hidden leading-none bg-sageDeep">
+    <svg viewBox="0 0 1440 60" class="w-full h-10 sm:h-14 fill-cream" preserveAspectRatio="none">
+      <path d="M0,28 C240,65 480,0 720,30 C960,60 1200,5 1440,32 L1440,60 L0,60 Z"></path>
+    </svg>
+  </div>
+
+  <!-- FOOTER & CONTACTS -->
+  <footer id="contacts-section" class="bg-cream pt-8 pb-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-10 pb-10 border-b border-sage/70">
+      <!-- Brand + Socials (ONLY VK and Max) -->
+      <div class="space-y-4">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-7 h-7 text-sageDeep shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+          </svg>
+          <span class="font-display text-2xl font-bold text-oliveText leading-tight">Поселок, который читает</span>
+        </div>
+        <p class="text-sm text-oliveMuted leading-relaxed" data-editable="footerTagline" data-placeholder="Нажмите «Включить редактирование», чтобы добавить краткое описание проекта..."></p>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <a id="social-vk-link" href="#contacts-section" target="_blank" rel="noopener noreferrer" onclick="handleSocialClick(event, 'vk')" class="px-4 py-2 rounded-full bg-pastelBlue hover:bg-sageDeep hover:text-white text-oliveText transition text-xs font-bold">
+            ВКонтакте
+          </a>
+          <a id="social-max-link" href="#contacts-section" target="_blank" rel="noopener noreferrer" onclick="handleSocialClick(event, 'max')" class="px-4 py-2 rounded-full bg-pastelMint hover:bg-sageDeep hover:text-white text-oliveText transition text-xs font-bold">
+            Макс
+          </a>
+          <button onclick="openSocialsModal()" class="edit-only px-3 py-2 rounded-full border border-dashed border-sageDeep text-sageDark text-[11px] font-bold hover:bg-sageLight/50 transition">
+            Изменить ссылки
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu -->
+      <div>
+        <h4 class="font-display text-xl font-bold text-oliveText mb-4">Разделы</h4>
+        <ul class="space-y-2 text-sm text-oliveMuted">
+          <li><button onclick="navigateTo('home')" class="hover:text-sageDark transition">Главная</button></li>
+          <li><button onclick="navigateTo('about')" class="hover:text-sageDark transition">О проекте</button></li>
+          <li><button onclick="navigateTo('directions')" class="hover:text-sageDark transition">Направления работы</button></li>
+          <li><button onclick="navigateTo('events')" class="hover:text-sageDark transition">Афиша и расписание</button></li>
+          <li><button onclick="navigateTo('contest')" class="hover:text-sageDark transition">Конкурс «Самая читающая семья»</button></li>
+        </ul>
+      </div>
+
+      <!-- Materials -->
+      <div>
+        <h4 class="font-display text-xl font-bold text-oliveText mb-4">Материалы</h4>
+        <ul class="space-y-2 text-sm text-oliveMuted">
+          <li><button onclick="navigateTo('audio')" class="hover:text-sageDark transition">Аудиобиблиотека</button></li>
+          <li><button onclick="navigateTo('news')" class="hover:text-sageDark transition">Новости</button></li>
+          <li><button onclick="navigateTo('media')" class="hover:text-sageDark transition">Медиатека</button></li>
+          <li><button onclick="navigateTo('soldiers')" class="hover:text-sageDark transition">Для бойцов и госпиталей</button></li>
+          <li><button onclick="navigateTo('reviews')" class="hover:text-sageDark transition">Отзывы</button></li>
+        </ul>
+      </div>
+
+      <!-- Contacts -->
+      <div class="space-y-3 text-sm text-oliveMuted">
+        <h4 class="font-display text-xl font-bold text-oliveText mb-4">Контакты</h4>
+        <p class="flex items-start gap-2">
+          <span class="text-sageDark font-bold shrink-0">Адрес:</span>
+          <span data-editable="contactAddress" data-placeholder="Укажите адрес школы"></span>
+        </p>
+        <p class="flex items-start gap-2">
+          <span class="text-sageDark font-bold shrink-0">Тел.:</span>
+          <span data-editable="contactPhone" data-placeholder="Укажите телефон"></span>
+        </p>
+        <p class="flex items-start gap-2">
+          <span class="text-sageDark font-bold shrink-0">E-mail:</span>
+          <span data-editable="contactEmail" data-placeholder="Укажите e-mail"></span>
+        </p>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-oliveMuted gap-3">
+      <span>© 2026 «Поселок, который читает»</span>
+      <button onclick="openAuthModal()" class="text-oliveMuted/75 hover:text-sageDark underline-offset-4 hover:underline transition">
+        Вход для редактора
+      </button>
+    </div>
+  </footer>
+
+  <!-- MODAL: FIREBASE EDITOR AUTH -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-cream border border-sage rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative">
+      <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-oliveMuted hover:text-oliveText font-bold text-lg">✕</button>
+      <h3 class="font-display text-3xl font-bold text-oliveText mb-2">Вход для редактора</h3>
+      <p class="text-sm text-oliveMuted mb-5">Авторизуйтесь, чтобы редактировать тексты, логотип, фото и публикации в реальном времени.</p>
+      <div id="auth-error" class="hidden mb-4 p-3 rounded-2xl bg-rose-100 text-rose-800 text-xs font-semibold"></div>
+      <form onsubmit="handleEmailLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-oliveMuted mb-1">E-mail</label>
+          <input type="email" id="auth-email" required placeholder="editor@example.com" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white focus:outline-none focus:border-sageDeep" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-oliveMuted mb-1">Пароль</label>
+          <input type="password" id="auth-password" required placeholder="••••••••" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white focus:outline-none focus:border-sageDeep" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-full bg-sageDeep hover:bg-sageDark text-white font-bold text-sm transition">
+          Войти по логину и паролю
+        </button>
+      </form>
+      <div class="my-4 flex items-center gap-3 text-xs text-oliveMuted">
+        <div class="h-px bg-sage flex-grow"></div>
+        <span>или</span>
+        <div class="h-px bg-sage flex-grow"></div>
+      </div>
+      <button type="button" onclick="handleGoogleLogin()" class="w-full py-3 rounded-full bg-white border border-sage hover:bg-sageLight/60 text-oliveText font-bold text-sm transition flex items-center justify-center gap-2">
+        Войти через Google
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: HELP / ПАМЯТКА (3 шага) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      signInWithEmailAndPassword,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'reading-village-default';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+    let isEditor = false;
+    let siteDocRef = null;
+    let unsubscribeSite = null;
+
+    function setCloudStatus(text) {
+      const el = document.getElementById('cloud-status');
+      if (el) el.textContent = text;
+    }
+
+    async function initFirebase() {
+      if (!firebaseConfig) {
+        setCloudStatus('Локальный режим (нет конфигурации)');
+        return;
+      }
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        siteDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'site_content', 'main');
+
+        // Sign in anonymously or with custom token first so Firestore reads are authenticated
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          // Only non-anonymous users (Email/Password or Google) unlock editor mode
+          isEditor = Boolean(user && !user.isAnonymous);
+          updateEditorToolbar();
+          if (user && !unsubscribeSite) {
+            subscribeToSiteData();
+          }
+        });
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        setCloudStatus('Ошибка подключения');
+      }
+    }
+
+    function subscribeToSiteData() {
+      if (!siteDocRef || !currentUser) return;
+      unsubscribeSite = onSnapshot(
+        siteDocRef,
+        (snapshot) => {
+          if (snapshot.exists()) {
+            const data = snapshot.data();
+            window.applyRemoteState(data);
+            setCloudStatus('Сохранено в облаке');
+          } else {
+            setCloudStatus('Готово к публикации');
+          }
+        },
+        (error) => {
+          console.error('Firestore onSnapshot error:', error);
+          setCloudStatus('Ошибка синхронизации');
+        }
+      );
+    }
+
+    window.saveStateToCloud = async function (newState) {
+      if (!db || !siteDocRef || !currentUser || !isEditor) return;
+      try {
+        setCloudStatus('Сохранение...');
+        await setDoc(siteDocRef, newState);
+        setCloudStatus('Сохранено в облаке');
+      } catch (err) {
+        console.error('Save error:', err);
+        setCloudStatus('Ошибка сохранения');
+        window.showToast('Не удалось сохранить в облаке. Проверьте права доступа.');
+      }
+    };
+
+    function updateEditorToolbar() {
+      const bar = document.getElementById('edit-bar');
+      if (isEditor) {
+        bar.classList.remove('hidden');
+      } else {
+        bar.classList.add('hidden');
+        if (window.isEditMode) {
+          window.setEditMode(false);
+        }
+      }
+    }
+
+    window.isAuthorizedEditor = () => isEditor;
+
+    window.openAuthModal = () => {
+      document.getElementById('auth-error').classList.add('hidden');
+      document.getElementById('auth-modal').classList.remove('hidden');
+    };
+    window.closeAuthModal = () => {
+      document.getElementById('auth-modal').classList.add('hidden');
+    };
+
+    window.handleEmailLogin = async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const errBox = document.getElementById('auth-error');
+      errBox.classList.add('hidden');
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        window.closeAuthModal();
+        window.setEditMode(true);
+        window.showToast('Добро пожаловать в режим редактора!');
+      } catch (err) {
+        errBox.textContent = 'Неверный e-mail или пароль. Проверьте данные и попробуйте снова.';
+        errBox.classList.remove('hidden');
+      }
+    };
+
+    window.handleGoogleLogin = async () => {
+      const errBox = document.getElementById('auth-error');
+      errBox.classList.add('hidden');
+      try {
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+        window.closeAuthModal();
+        window.setEditMode(true);
+        window.showToast('Вы вошли через Google как редактор!');
+      } catch (err) {
+        errBox.textContent = 'Не удалось войти через Google.';
+        errBox.classList.remove('hidden');
+      }
+    };
+
+    window.signOutEditor = async () => {
+      try {
+        await signOut(auth);
+        // Re-authenticate anonymously so visitor read access continues
+        await signInAnonymously(auth);
+        window.setEditMode(false);
+        window.showToast('Вы вышли из режима редактора.');
+      } catch (err) {
+        console.error('Sign out error:', err);
+      }
+    };
+
+    initFirebase();
+  </script>
+
+  <script>
+    // =========================================================================
+    // 1. CLEAN EMPTY STATE (Zero pre-filled photos or demo text)
+    // =========================================================================
+    const STORAGE_KEY = 'reading_village_pure_v5';
+
+    const DEFAULT_STATE = {
+      logo: null,
+      images: {},
+      socials: { vk: '', max: '' },
+      texts: {
+        siteSubtitle: '',
+        heroSubtitle: '',
+        footerTagline: '',
+        reviewsSubtitle: '',
+        contactAddress: '',
+        contactPhone: '',
+        contactEmail: '',
+        about_actual: '',
+        about_goals: '',
+        about_tasks: '',
+        about_stages: '',
+        about_dates: '',
+        about_team: '',
+        about_partners: '',
+        dir_audio: '',
+        dir_loud: '',
+        dir_bookcrossing: '',
+        dir_family: '',
+        dir_history: '',
+        contest_trials: '',
+        contest_video: '',
+        contest_library: '',
+        contest_audio: '',
+        contest_creative: '',
+        contest_words: '',
+        contest_presentation: '',
+        soldiers_intro: ''
+      },
+      events: [],
+      audioTracks: [],
+      news: [],
+      albums: [],
+      reviews: []
+    };
+
+    let state = loadState();
+    let currentPage = 'home';
+    let isEditMode = false;
+    let activeUploadSlot = null;
+
+    let aboutSubTab = 'actual';
+    let contestSubTab = 'trials';
+    let audioFilter = 'Все';
+    let newsFilter = 'Лента публикаций';
+
+    const NAV_ITEMS = [
+      { id: 'home', label: 'Главная' },
+      { id: 'about', label: 'О проекте' },
+      { id: 'directions', label: 'Направления работы' },
+      { id: 'events', label: 'Афиша и расписание' },
+      { id: 'contest', label: 'Конкурс «Самая читающая семья»' },
+      { id: 'audio', label: 'Аудиобиблиотека' },
+      { id: 'news', label: 'Новости' },
+      { id: 'media', label: 'Медиатека' },
+      { id: 'soldiers', label: 'Для бойцов и госпиталей' },
+      { id: 'reviews', label: 'Отзывы' },
+    ];
+
+    // =========================================================================
+    // 2. WARM VECTOR ILLUSTRATIONS (SVG)
+    // =========================================================================
+    const VILLAGE_HERO_SVG = `
+      <svg viewBox="0 0 600 420" class="w-full h-auto drop-shadow-sm" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Уютный посёлок с домиком-библиотекой, деревьями и холмами">
+        <!-- Soft pastel sky blobs -->
+        <ellipse cx="480" cy="95" rx="95" ry="42" fill="#DCEBF0" opacity="0.85" />
+        <ellipse cx="145" cy="115" rx="75" ry="30" fill="#DCEBF0" opacity="0.7" />
+        <ellipse cx="320" cy="75" rx="60" ry="22" fill="#FAF8F3" opacity="0.9" />
+
+        <!-- Warm Sun -->
+        <circle cx="115" cy="88" r="30" fill="#F4F2D0" stroke="#4A4A42" stroke-width="2" />
+        <g stroke="#4A4A42" stroke-width="1.8" stroke-linecap="round">
+          <line x1="115" y1="45" x2="115" y2="35" />
+          <line x1="115" y1="131" x2="115" y2="141" />
+          <line x1="72" y1="88" x2="62" y2="88" />
+          <line x1="158" y1="88" x2="168" y2="88" />
+          <line x1="85" y1="58" x2="78" y2="51" />
+          <line x1="145" y1="118" x2="152" y2="125" />
+          <line x1="145" y1="58" x2="152" y2="51" />
+          <line x1="85" y1="118" x2="78" y2="125" />
+        </g>
+
+        <!-- Small flying birds -->
+        <path d="M235,98 Q242,90 250,98 Q258,90 265,98" fill="none" stroke="#4A4A42" stroke-width="2" stroke-linecap="round" />
+        <path d="M395,112 Q401,106 407,112 Q413,106 419,112" fill="none" stroke="#4A4A42" stroke-width="1.8" stroke-linecap="round" />
+
+        <!-- Back hills -->
+        <path d="M-10,290 Q140,185 310,255 T610,235 L610,430 L-10,430 Z" fill="#D5E2D1" stroke="#4A4A42" stroke-width="2" />
+        <!-- Front rolling hill -->
+        <path d="M-10,335 Q180,255 360,315 T610,295 L610,430 L-10,430 Z" fill="#E8EFE6" stroke="#4A4A42" stroke-width="2" />
+
+        <!-- Winding path -->
+        <path d="M295,295 C280,330 230,340 250,375 C268,405 330,410 345,430 L280,430 C255,405 198,395 210,365 C222,330 268,325 275,295 Z" fill="#F3E5D8" stroke="#4A4A42" stroke-width="1.8" />
+
+        <!-- Cozy Library House -->
+        <g transform="translate(210, 145)">
+          <!-- Chimney -->
+          <rect x="115" y="18" width="22" height="45" rx="3" fill="#F3E5D8" stroke="#4A4A42" stroke-width="2" />
+          <!-- Smoke curls -->
+          <path d="M126,12 Q122,2 132,-4 Q140,-10 134,-18" fill="none" stroke="#636E5F" stroke-width="1.8" stroke-linecap="round" />
+          <!-- House body -->
+          <rect x="20" y="75" width="135" height="90" rx="8" fill="#FAF8F3" stroke="#4A4A42" stroke-width="2.2" />
+          <!-- Roof -->
+          <path d="M5,82 L87.5,18 L170,82 Z" fill="#5D8265" stroke="#4A4A42" stroke-width="2.2" stroke-linejoin="round" />
+          <!-- Attic round window -->
+          <circle cx="87.5" cy="56" r="13" fill="#F4F2D0" stroke="#4A4A42" stroke-width="2" />
+          <line x1="87.5" y1="43" x2="87.5" y2="69" stroke="#4A4A42" stroke-width="1.5" />
+          <line x1="74.5" y1="56" x2="100.5" y2="56" stroke="#4A4A42" stroke-width="1.5" />
+          <!-- Arched door with book emblem -->
+          <path d="M68,165 L68,125 A19.5,19.5 0 0,1 107,125 L107,165 Z" fill="#E2EFE0" stroke="#4A4A42" stroke-width="2" />
+          <!-- Open book sign above door -->
+          <path d="M74,108 Q87.5,114 87.5,103 Q87.5,114 101,108 L101,96 Q87.5,102 87.5,92 Q87.5,102 74,96 Z" fill="#F4F2D0" stroke="#4A4A42" stroke-width="1.5" stroke-linejoin="round" />
+          <!-- Windows with curtains -->
+          <rect x="33" y="102" width="24" height="28" rx="4" fill="#DCEBF0" stroke="#4A4A42" stroke-width="1.8" />
+          <line x1="45" y1="102" x2="45" y2="130" stroke="#4A4A42" stroke-width="1.4" />
+          <line x1="33" y1="116" x2="57" y2="116" stroke="#4A4A42" stroke-width="1.4" />
+          <rect x="118" y="102" width="24" height="28" rx="4" fill="#DCEBF0" stroke="#4A4A42" stroke-width="1.8" />
+          <line x1="130" y1="102" x2="130" y2="130" stroke="#4A4A42" stroke-width="1.4" />
+          <line x1="118" y1="116" x2="142" y2="116" stroke="#4A4A42" stroke-width="1.4" />
+        </g>
+
+        <!-- Trees Left -->
+        <g>
+          <rect x="112" y="248" width="12" height="52" rx="4" fill="#C7B299" stroke="#4A4A42" stroke-width="1.8" />
+          <circle cx="118" cy="222" r="36" fill="#5D8265" stroke="#4A4A42" stroke-width="2" />
+          <path d="M118,200 L118,248 M118,225 L103,212 M118,232 L134,218" stroke="#E8EFE6" stroke-width="1.8" stroke-linecap="round" />
+
+          <rect x="65" y="275" width="9" height="36" rx="3" fill="#C7B299" stroke="#4A4A42" stroke-width="1.6" />
+          <circle cx="69.5" cy="258" r="24" fill="#8DA891" stroke="#4A4A42" stroke-width="1.8" />
+        </g>
+
+        <!-- Trees Right -->
+        <g>
+          <rect x="448" y="232" width="13" height="65" rx="4" fill="#C7B299" stroke="#4A4A42" stroke-width="1.8" />
+          <ellipse cx="454.5" cy="204" rx="32" ry="44" fill="#8DA891" stroke="#4A4A42" stroke-width="2" />
+          <path d="M454.5,180 L454.5,232 M454.5,205 L440,192 M454.5,212 L470,198" stroke="#FAF8F3" stroke-width="1.6" stroke-linecap="round" />
+
+          <rect x="505" y="264" width="10" height="44" rx="3" fill="#C7B299" stroke="#4A4A42" stroke-width="1.6" />
+          <circle cx="510" cy="244" r="28" fill="#5D8265" stroke="#4A4A42" stroke-width="1.8" />
+        </g>
+
+        <!-- Open Book & Little Tea Cup on the foreground hill -->
+        <g transform="translate(365, 326)">
+          <path d="M0,18 Q24,25 48,14 Q72,25 96,18 L96,4 Q72,11 48,0 Q24,11 0,4 Z" fill="#FAF8F3" stroke="#4A4A42" stroke-width="2" stroke-linejoin="round" />
+          <line x1="48" y1="0" x2="48" y2="14" stroke="#4A4A42" stroke-width="1.6" />
+          <path d="M12,11 Q24,14 36,9 M60,9 Q72,14 84,11" fill="none" stroke="#8DA891" stroke-width="1.5" stroke-linecap="round" />
+        </g>
+
+        <!-- Friendly little cat near path -->
+        <g transform="translate(155, 330)">
+          <ellipse cx="18" cy="24" rx="14" ry="12" fill="#F3E5D8" stroke="#4A4A42" stroke-width="1.8" />
+          <circle cx="18" cy="10" r="9" fill="#F3E5D8" stroke="#4A4A42" stroke-width="1.8" />
+          <polygon points="10,4 13,-3 17,3" fill="#F3E5D8" stroke="#4A4A42" stroke-width="1.5" />
+          <polygon points="26,4 23,-3 19,3" fill="#F3E5D8" stroke="#4A4A42" stroke-width="1.5" />
+          <circle cx="15" cy="9" r="1.2" fill="#4A4A42" />
+          <circle cx="21" cy="9" r="1.2" fill="#4A4A42" />
+          <path d="M32,26 Q42,20 38,10" fill="none" stroke="#4A4A42" stroke-width="1.8" stroke-linecap="round" />
+        </g>
+
+        <!-- Grass tufts -->
+        <g stroke="#5D8265" stroke-width="1.8" stroke-linecap="round" fill="none">
+          <path d="M72,350 L75,342 M75,350 L80,344" />
+          <path d="M518,342 L521,334 M521,342 L526,336" />
+          <path d="M295,380 L298,372 M298,380 L303,374" />
+        </g>
+      </svg>
+    `;
+
+    const TEA_BOOK_DECOR_SVG = `
+      <svg viewBox="0 0 120 70" class="w-24 h-14 text-sageDeep" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12,48 Q35,56 58,44 Q81,56 104,48 L104,34 Q81,42 58,30 Q35,42 12,34 Z" fill="#FAF8F3" />
+        <line x1="58" y1="30" x2="58" y2="44" />
+        <path d="M22,22 C22,12 34,12 34,22" opacity="0.6" />
+        <path d="M40,20 C40,10 52,10 52,20" opacity="0.4" />
+      </svg>
+    `;
+
+    // =========================================================================
+    // 3. PERSISTENCE & BACKUP
+    // =========================================================================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const parsed = JSON.parse(raw);
+        return {
+          ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+          ...parsed,
+          texts: { ...DEFAULT_STATE.texts, ...(parsed.texts || {}) },
+          socials: { ...DEFAULT_STATE.socials, ...(parsed.socials || {}) }
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Память браузера заполнена. Сохраните копию (JSON) и используйте фото меньшего размера.');
+      }
+      if (typeof window.saveStateToCloud === 'function') {
+        window.saveStateToCloud(state);
+      }
+    }
+
+    window.applyRemoteState = function (remoteData) {
+      if (!remoteData) return;
+      state = {
+        ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+        ...remoteData,
+        texts: { ...DEFAULT_STATE.texts, ...(remoteData.texts || {}) },
+        socials: { ...DEFAULT_STATE.socials, ...(remoteData.socials || {}) }
+      };
+      renderApp();
+    };
+      reader.readAsText(file);
+    }
+
+    function resetData() {
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      saveState();
+      renderApp();
+      showToast('Все поля очищены.');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    // =========================================================================
+    // 4. MODALS
+    // =========================================================================
+    function openHelpModal() { document.getElementById('help-modal').classList.remove('hidden'); }
+    function closeHelpModal() { document.getElementById('help-modal').classList.add('hidden'); }
+
+    function openSocialsModal() {
+      document.getElementById('input-vk-url').value = state.socials.vk || '';
+      document.getElementById('input-max-url').value = state.socials.max || '';
+      document.getElementById('socials-modal').classList.remove('hidden');
+    }
+    function closeSocialsModal() { document.getElementById('socials-modal').classList.add('hidden'); }
+    function saveSocials(e) {
+      e.preventDefault();
+      state.socials.vk = document.getElementById('input-vk-url').value.trim();
+      state.socials.max = document.getElementById('input-max-url').value.trim();
+      saveState();
+      updateSocialLinksUI();
+      closeSocialsModal();
+      showToast('Ссылки на ВКонтакте и Макс сохранены!');
+    }
+    function updateSocialLinksUI() {
+      const vk = document.getElementById('social-vk-link');
+      const max = document.getElementById('social-max-link');
+      if (vk) vk.href = state.socials.vk || '#contacts-section';
+      if (max) max.href = state.socials.max || '#contacts-section';
+    }
+    function handleSocialClick(e, type) {
+      if (!state.socials[type]) {
+        e.preventDefault();
+        if (isEditMode) openSocialsModal();
+      }
+    }
+
+    // =========================================================================
+    // 5. IMAGE / LOGO UPLOAD HANDLER
+    // =========================================================================
+    function triggerImageUpload(slotKey) {
+      if (!isEditMode) return;
+      activeUploadSlot = slotKey;
+      document.getElementById('global-image-input').click();
+    }
+
+    document.getElementById('global-image-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file || !activeUploadSlot) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (activeUploadSlot === 'logo') {
+          state.logo = reader.result;
+          showToast('Логотип загружен!');
+        } else {
+          state.images[activeUploadSlot] = reader.result;
+          showToast('Фотография загружена!');
+        }
+        saveState();
+        renderHeaderLogo();
+        renderApp();
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    function renderPhotoSlot(slotKey, label = 'Место для фото', aspectClass = 'aspect-[4/3]') {
+      const src = state.images[slotKey];
+      if (src) {
+        return `
+          <div class="bg-white p-2 rounded-3xl shadow-sm border border-sage/60 group">
+            <div class="relative ${aspectClass} rounded-2xl overflow-hidden">
+              <img src="${src}" alt="${label}" class="w-full h-full object-cover" />
+              <button onclick="triggerImageUpload('${slotKey}')" class="edit-only opacity-0 group-hover:opacity-100 transition absolute inset-0 bg-sageDark/65 text-white flex items-center justify-center text-xs font-bold">
+                Заменить фото
+              </button>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <button type="button" onclick="triggerImageUpload('${slotKey}')" class="photo-slot ${aspectClass} w-full flex flex-col items-center justify-center gap-2 p-4 text-center">
+          <svg class="w-8 h-8 text-sageDeep" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+          </svg>
+          <span class="text-xs font-bold text-oliveText">${label}</span>
+          <span class="edit-only text-[11px] text-sageDark">нажмите, чтобы загрузить</span>
+        </button>
+      `;
+    }
+
+    function renderHeaderLogo() {
+      const emblem = `
+        <svg class="w-7 h-7 text-sageDeep" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+        </svg>`;
+      const headerSlot = document.getElementById('header-logo-slot');
+      if (headerSlot) {
+        headerSlot.innerHTML = state.logo
+          ? `<img src="${state.logo}" alt="Логотип" class="w-full h-full object-cover" />`
+          : emblem;
+        headerSlot.title = isEditMode ? 'Нажмите, чтобы загрузить или заменить логотип' : '';
+      }
+    }
+
+    function handleLogoClick() {
+      if (isEditMode) {
+        triggerImageUpload('logo');
+      } else {
+        navigateTo('home');
+      }
+    }
+
+    // =========================================================================
+    // 6. EDIT MODE & NAVIGATION
+    // =========================================================================
+    window.setEditMode = function (enabled) {
+      if (enabled && typeof window.isAuthorizedEditor === 'function' && !window.isAuthorizedEditor()) {
+        return;
+      }
+      isEditMode = Boolean(enabled);
+      window.isEditMode = isEditMode;
+      document.body.classList.toggle('edit-mode', isEditMode);
+      const label = document.getElementById('edit-toggle-label');
+      if (label) label.textContent = isEditMode ? 'Просмотр' : 'Редактировать';
+      applyContentEditable();
+      renderApp();
+    };
+
+    function toggleEditMode() {
+      if (typeof window.isAuthorizedEditor === 'function' && !window.isAuthorizedEditor()) {
+        if (typeof window.openAuthModal === 'function') window.openAuthModal();
+        return;
+      }
+      window.setEditMode(!isEditMode);
+    }
+
+    function applyContentEditable() {
+      document.querySelectorAll('[data-editable]').forEach(el => {
+        const key = el.getAttribute('data-editable');
+        if (state.texts[key] !== undefined && document.activeElement !== el) {
+          el.textContent = state.texts[key];
+        }
+        el.contentEditable = isEditMode ? 'true' : 'false';
+        if (!el._bound) {
+          el.addEventListener('blur', () => {
+            state.texts[key] = el.textContent.trim();
+            saveState();
+          });
+          el._bound = true;
+        }
+      });
+    }
+
+    function toggleMobileMenu() {
+      document.getElementById('mobile-nav').classList.toggle('hidden');
+    }
+
+    function navigateTo(pageId) {
+      currentPage = pageId;
+      document.getElementById('mobile-nav').classList.add('hidden');
+      renderNav();
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderNav() {
+      const desktop = document.getElementById('desktop-nav');
+      const mobile = document.getElementById('mobile-nav');
+      desktop.innerHTML = NAV_ITEMS.map(item => `
+        <button onclick="navigateTo('${item.id}')" class="px-3 py-1.5 rounded-full transition ${currentPage === item.id ? 'bg-sage text-oliveText font-bold shadow-sm' : 'text-oliveMuted hover:text-oliveText hover:bg-sageLight/60'}">
+          ${item.label}
+        </button>
+      `).join('');
+
+      mobile.innerHTML = NAV_ITEMS.map(item => `
+        <button onclick="navigateTo('${item.id}')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition ${currentPage === item.id ? 'bg-sage text-oliveText' : 'text-oliveMuted hover:bg-sageLight/60'}">
+          ${item.label}
+        </button>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 7. PAGE RENDERERS
+    // =========================================================================
+    function renderApp() {
+      const container = document.getElementById('app-content');
+      if (currentPage === 'home') container.innerHTML = renderHome();
+      else if (currentPage === 'about') container.innerHTML = renderAbout();
+      else if (currentPage === 'directions') container.innerHTML = renderDirections();
+      else if (currentPage === 'events') container.innerHTML = renderEvents();
+      else if (currentPage === 'contest') container.innerHTML = renderContest();
+      else if (currentPage === 'audio') container.innerHTML = renderAudio();
+      else if (currentPage === 'news') container.innerHTML = renderNews();
+      else if (currentPage === 'media') container.innerHTML = renderMedia();
+      else if (currentPage === 'soldiers') container.innerHTML = renderSoldiers();
+      else if (currentPage === 'reviews') container.innerHTML = renderReviewsPage();
+
+      renderHeaderLogo();
+      updateSocialLinksUI();
+      applyContentEditable();
+    }
+
+    // --- PAGE 1: ГЛАВНАЯ (Vector Village Hero, NO logo slot here) ---
+    function renderHome() {
+      const latestNews = state.news.slice(0, 3);
+      return `
+        <div class="fade-in">
+          <!-- HERO -->
+          <section class="relative bg-cream pt-8 pb-12 px-4 sm:px-6 lg:px-8 overflow-hidden">
+            <div class="pointer-events-none absolute -top-20 -right-20 w-80 h-80 rounded-full bg-pastelBlue/50 blur-3xl"></div>
+            <div class="relative max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div class="lg:col-span-6 space-y-6">
+                <h1 class="font-display text-5xl sm:text-6xl font-bold text-oliveText leading-[1.08]">
+                  Поселок,<br />который читает
+                </h1>
+                <p class="text-oliveMuted text-base sm:text-lg leading-relaxed max-w-xl" data-editable="heroSubtitle" data-placeholder="Нажмите «Включить редактирование», чтобы добавить описание проекта..."></p>
+
+                <div class="flex flex-wrap gap-3 pt-2">
+                  <button onclick="document.getElementById('participate-modal').classList.remove('hidden')" class="px-6 py-3 rounded-full bg-sageDeep hover:bg-sageDark text-white font-bold text-sm shadow-sm transition">
+                    Принять участие
+                  </button>
+                  <button onclick="navigateTo('audio')" class="px-6 py-3 rounded-full bg-sageLight hover:bg-sage text-oliveText font-bold text-sm transition">
+                    Смотреть аудиобиблиотеку
+                  </button>
+                  <a href="#contacts-section" class="px-6 py-3 rounded-full border-2 border-sageDeep/40 hover:border-sageDeep text-oliveText font-bold text-sm transition">
+                    Контакты и партнеры
+                  </a>
+                </div>
+              </div>
+
+              <!-- Warm vector village illustration (NO logo or logo button) -->
+              <div class="lg:col-span-6">
+                ${VILLAGE_HERO_SVG}
+              </div>
+            </div>
+          </section>
+
+          <!-- Wavy transition to sage -->
+          <div class="w-full overflow-hidden leading-none bg-cream">
+            <svg viewBox="0 0 1440 70" class="w-full h-10 sm:h-16 fill-sage" preserveAspectRatio="none">
+              <path d="M0,32 C320,80 640,0 960,40 C1200,70 1350,20 1440,35 L1440,70 L0,70 Z"></path>
+            </svg>
+          </div>
+
+          <!-- PHOTOS SECTION (Clean empty slots) -->
+          <section class="bg-sage py-14 px-4 sm:px-6 lg:px-8">
+            <div class="max-w-7xl mx-auto">
+              <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+                <div>
+                  <h2 class="font-display text-4xl sm:text-5xl font-bold text-oliveText">Фотографии мероприятий</h2>
+                  <p class="text-oliveText/80 text-sm mt-1">Места для живых фотографий вашего проекта</p>
+                </div>
+                <button onclick="navigateTo('media')" class="self-start sm:self-auto px-5 py-2.5 rounded-full bg-white hover:bg-cream text-oliveText font-bold text-xs shadow-sm transition">
+                  Открыть медиатеку →
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                ${renderPhotoSlot('home_event_1', 'Место для фото 1')}
+                ${renderPhotoSlot('home_event_2', 'Место для фото 2')}
+                ${renderPhotoSlot('home_event_3', 'Место для фото 3')}
+                ${renderPhotoSlot('home_event_4', 'Место для фото 4')}
+              </div>
+            </div>
+          </section>
+
+          <!-- Wavy transition to cream -->
+          <div class="w-full overflow-hidden leading-none bg-sage">
+            <svg viewBox="0 0 1440 60" class="w-full h-10 sm:h-14 fill-cream" preserveAspectRatio="none">
+              <path d="M0,25 C360,70 720,0 1080,35 C1260,52 1380,20 1440,28 L1440,60 L0,60 Z"></path>
+            </svg>
+          </div>
+
+          <!-- WHAT'S NEW -->
+          <section class="bg-cream py-14 px-4 sm:px-6 lg:px-8">
+            <div class="max-w-7xl mx-auto">
+              <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+                <div class="flex items-center gap-4">
+                  <h2 class="font-display text-4xl sm:text-5xl font-bold text-oliveText">Что нового</h2>
+                  <span class="hidden sm:inline-block">${TEA_BOOK_DECOR_SVG}</span>
+                </div>
+                <button onclick="navigateTo('news')" class="px-5 py-2.5 rounded-full bg-sageDeep hover:bg-sageDark text-white text-xs font-bold transition">
+                  Все новости →
+                </button>
+              </div>
+              ${latestNews.length ? `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  ${latestNews.map(n => `
+                    <article class="bg-white rounded-3xl border border-sage/60 p-5 shadow-sm flex flex-col">
+                      <div class="mb-4">${renderPhotoSlot(n.slot, 'Фото новости', 'aspect-[16/10]')}</div>
+                      <span class="text-xs font-bold text-sageDark mb-1">${n.date} · ${n.category}</span>
+                      <h3 class="font-display text-2xl font-bold text-oliveText leading-snug mb-2">${n.title}</h3>
+                      <p class="text-sm text-oliveMuted leading-relaxed flex-grow">${n.text}</p>
+                    </article>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="bg-sageLight/45 border-2 border-dashed border-sageDeep/40 rounded-3xl p-10 text-center">
+                  <p class="text-oliveMuted mb-4">Новостей пока нет.</p>
+                  <button onclick="navigateTo('news')" class="edit-only px-6 py-2.5 rounded-full bg-sageDeep hover:bg-sageDark text-white text-sm font-bold transition">+ Добавить новость</button>
+                </div>
+              `}
+            </div>
+          </section>
+
+          <!-- Wavy transition to deep sage reviews band -->
+          <div class="w-full overflow-hidden leading-none bg-cream">
+            <svg viewBox="0 0 1440 60" class="w-full h-10 sm:h-14 fill-sageDeep" preserveAspectRatio="none">
+              <path d="M0,30 C300,0 600,65 960,25 C1200,0 1350,40 1440,30 L1440,60 L0,60 Z"></path>
+            </svg>
+          </div>
+
+          <!-- REVIEWS PREVIEW (Speech bubbles on muted green) -->
+          <section class="bg-sageDeep py-14 px-4 sm:px-6 lg:px-8 text-white">
+            <div class="max-w-7xl mx-auto">
+              <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+                <h2 class="font-display text-4xl sm:text-5xl font-bold text-cream">Отзывы</h2>
+                <button onclick="openReviewModal()" class="edit-only self-start sm:self-auto px-5 py-2.5 rounded-full bg-cream hover:bg-white text-oliveText font-bold text-xs shadow-sm transition">
+                  + Добавить отзыв
+                </button>
+              </div>
+              ${state.reviews.length ? `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                  ${state.reviews.slice(0, 3).map(r => `
+                    <div class="flex flex-col gap-5">
+                      <div class="review-bubble p-6 text-oliveText text-sm leading-relaxed">
+                        «${r.text}»
+                      </div>
+                      <div class="pl-3">
+                        <div class="font-bold text-cream">${r.author}</div>
+                        ${r.role ? `<div class="text-xs text-cream/80">${r.role}</div>` : ''}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="border-2 border-dashed border-cream/50 rounded-3xl p-10 text-center">
+                  <p class="text-cream/90 mb-4">Отзывов пока нет.</p>
+                  <button onclick="openReviewModal()" class="edit-only px-6 py-2.5 rounded-full bg-cream text-oliveText font-bold text-sm hover:bg-white transition">+ Добавить отзыв</button>
+                </div>
+              `}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // --- PAGE 2: О ПРОЕКТЕ ---
+    function renderAbout() {
+      const tabs = [
+        { id: 'actual', label: 'Актуальность' },
+        { id: 'goals', label: 'Цели' },
+        { id: 'tasks', label: 'Задачи' },
+        { id: 'stages', label: 'Этапы реализации' },
+        { id: 'dates', label: 'Сроки' },
+        { id: 'team', label: 'Команда проекта' },
+        { id: 'partners', label: 'Партнеры и организаторы' },
+      ];
+      const currentTab = tabs.find(t => t.id === aboutSubTab);
+      return `
+        <section class="fade-in max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText mb-6">О проекте</h1>
+          <div class="flex flex-wrap gap-2 mb-8">
+            ${tabs.map(t => `
+              <button onclick="aboutSubTab='${t.id}'; renderApp();" class="px-4 py-2 rounded-full text-sm font-semibold transition ${aboutSubTab === t.id ? 'bg-sageDeep text-white shadow-sm' : 'bg-sageLight/60 text-oliveText hover:bg-sage'}">
+                ${t.label}
+              </button>
+            `).join('')}
+          </div>
+          <div class="bg-white rounded-3xl border border-sage/60 p-6 sm:p-10 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div class="lg:col-span-7 space-y-4">
+              <h2 class="font-display text-3xl font-bold text-oliveText">${currentTab.label}</h2>
+              <div class="text-oliveText leading-relaxed whitespace-pre-line text-base min-h-[140px]" data-editable="about_${aboutSubTab}" data-placeholder="Нажмите «Включить редактирование», чтобы добавить текст для вкладки «${currentTab.label}»..."></div>
+            </div>
+            <div class="lg:col-span-5">
+              ${renderPhotoSlot('about_photo_' + aboutSubTab, 'Место для фото', 'aspect-[4/3]')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // --- PAGE 3: НАПРАВЛЕНИЯ РАБОТЫ ---
+    function renderDirections() {
+      const items = [
+        { key: 'dir_audio', title: 'Цифровая аудиобиблиотека', bg: 'bg-pastelPeach', icon: 'M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z' },
+        { key: 'dir_loud', title: 'Громкие чтения', bg: 'bg-pastelMint', icon: 'M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25' },
+        { key: 'dir_bookcrossing', title: 'Буккроссинг', bg: 'bg-pastelYellow', icon: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99' },
+        { key: 'dir_family', title: 'Семейные встречи', bg: 'bg-pastelBlue', icon: 'M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z' },
+        { key: 'dir_history', title: 'Хранители истории', bg: 'bg-sageLight', icon: 'M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z' },
+      ];
+      return `
+        <section class="fade-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText text-center mb-10">Направления работы</h1>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            ${items.map(it => `
+              <div class="bg-white rounded-3xl border border-sage/60 p-7 shadow-sm flex flex-col items-center text-center">
+                <div class="w-24 h-24 rounded-full ${it.bg} flex items-center justify-center mb-5 shadow-inner">
+                  <svg class="w-10 h-10 text-oliveText" fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}" />
+                  </svg>
+                </div>
+                <h3 class="font-display text-2xl font-bold text-oliveText mb-3">${it.title}</h3>
+                <p class="text-sm text-oliveMuted leading-relaxed" data-editable="${it.key}" data-placeholder="Нажмите «Включить редактирование», чтобы добавить описание..."></p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    // --- PAGE 4: АФИША И РАСПИСАНИЕ ---
+    function renderEvents() {
+      return `
+        <section class="fade-in max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText">Афиша и расписание</h1>
+            <button onclick="document.getElementById('add-event-form').classList.toggle('hidden')" class="edit-only px-5 py-2.5 rounded-full bg-sageDeep hover:bg-sageDark text-white text-sm font-bold transition">+ Добавить событие</button>
+          </div>
+
+          <form id="add-event-form" onsubmit="addEvent(event)" class="hidden bg-sageLight/50 border border-sage rounded-3xl p-6 mb-8 space-y-4">
+            <h3 class="font-display text-2xl font-bold text-oliveText">Новое событие</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input id="ev-date" required placeholder="Дата" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <input id="ev-time" required placeholder="Время" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <input id="ev-place" required placeholder="Место проведения" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+            </div>
+            <input id="ev-title" required placeholder="Название мероприятия" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+            <textarea id="ev-desc" required rows="2" placeholder="Краткое описание" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white"></textarea>
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-sageDeep text-white font-bold text-sm">Сохранить событие</button>
+          </form>
+
+          ${state.events.length ? `
+            <div class="space-y-4">
+              ${state.events.map(ev => `
+                <div class="bg-white rounded-3xl border border-sage/60 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                  <div class="flex flex-col sm:flex-row sm:items-center gap-5">
+                    <div class="px-5 py-3 rounded-2xl bg-sageLight text-oliveText text-center min-w-[130px]">
+                      <div class="font-display text-2xl font-bold">${ev.date}</div>
+                      <div class="text-xs font-bold text-sageDark">${ev.time}</div>
+                    </div>
+                    <div>
+                      <h3 class="font-display text-2xl font-bold text-oliveText">${ev.title}</h3>
+                      <p class="text-xs font-bold text-sageDark mb-1">${ev.place}</p>
+                      <p class="text-sm text-oliveMuted">${ev.desc}</p>
+                    </div>
+                  </div>
+                  <button onclick="deleteEvent(${ev.id})" class="edit-only self-end md:self-center text-xs font-bold text-rose-600 hover:underline">Удалить</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="bg-sageLight/35 border-2 border-dashed border-sageDeep/40 rounded-3xl p-10 text-center">
+              <p class="text-oliveMuted mb-4">Мероприятий пока нет.</p>
+              <button onclick="document.getElementById('add-event-form').classList.remove('hidden')" class="edit-only px-6 py-2.5 rounded-full bg-sageDeep text-white text-sm font-bold">+ Добавить событие</button>
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function addEvent(e) {
+      e.preventDefault();
+      state.events.unshift({
+        id: Date.now(),
+        date: document.getElementById('ev-date').value,
+        time: document.getElementById('ev-time').value,
+        place: document.getElementById('ev-place').value,
+        title: document.getElementById('ev-title').value,
+        desc: document.getElementById('ev-desc').value
+      });
+      saveState();
+      renderApp();
+      showToast('Событие добавлено!');
+    }
+    function deleteEvent(id) {
+      state.events = state.events.filter(x => x.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    // --- PAGE 5: КОНКУРС ---
+    function renderContest() {
+      const tabs = [
+        { id: 'trials', label: 'Конкурсные испытания' },
+        { id: 'video', label: 'Видеоролик' },
+        { id: 'library', label: 'Обзор семейной библиотеки' },
+        { id: 'audio', label: 'Аудиозапись рассказов' },
+        { id: 'creative', label: 'Творческое представление любимой книги' },
+        { id: 'words', label: 'Великие слова' },
+        { id: 'presentation', label: 'Видео-презентация семьи' },
+      ];
+      const current = tabs.find(t => t.id === contestSubTab);
+      return `
+        <section class="fade-in max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText mb-6">Конкурс «Самая читающая семья»</h1>
+          <div class="flex flex-wrap gap-2 mb-8">
+            ${tabs.map(t => `
+              <button onclick="contestSubTab='${t.id}'; renderApp();" class="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${contestSubTab === t.id ? 'bg-sageDeep text-white shadow-sm' : 'bg-sageLight/60 text-oliveText hover:bg-sage'}">
+                ${t.label}
+              </button>
+            `).join('')}
+          </div>
+          <div class="bg-white rounded-3xl border border-sage/60 p-6 sm:p-10 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div class="lg:col-span-7 space-y-5">
+              <h2 class="font-display text-3xl font-bold text-oliveText">${current.label}</h2>
+              <div class="text-oliveText leading-relaxed whitespace-pre-line min-h-[120px]" data-editable="contest_${contestSubTab}" data-placeholder="Нажмите «Включить редактирование», чтобы добавить описание или ссылки для вкладки «${current.label}»..."></div>
+              <button onclick="document.getElementById('participate-modal').classList.remove('hidden')" class="px-6 py-3 rounded-full bg-sageDeep hover:bg-sageDark text-white font-bold text-sm transition">
+                Подать заявку от семьи
+              </button>
+            </div>
+            <div class="lg:col-span-5">
+              ${renderPhotoSlot('contest_' + contestSubTab, 'Место для фото / обложки', 'aspect-[16/10]')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // --- PAGE 6: АУДИОБИБЛИОТЕКА ---
+    function renderAudio() {
+      const cats = ['Все', 'О природе', 'О рыбалке', 'О семье', 'О детях', 'О жизни'];
+      const filtered = audioFilter === 'Все' ? state.audioTracks : state.audioTracks.filter(t => t.category === audioFilter);
+      return `
+        <section class="fade-in max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText">Аудиобиблиотека</h1>
+            <button onclick="document.getElementById('add-audio-form').classList.toggle('hidden')" class="edit-only px-5 py-2.5 rounded-full bg-sageDeep hover:bg-sageDark text-white text-sm font-bold transition">+ Добавить аудиорассказ</button>
+          </div>
+
+          <div class="flex flex-wrap gap-2 mb-8">
+            ${cats.map(c => `
+              <button onclick="audioFilter='${c}'; renderApp();" class="px-4 py-2 rounded-full text-sm font-semibold transition ${audioFilter === c ? 'bg-sageDeep text-white shadow-sm' : 'bg-sageLight/60 text-oliveText hover:bg-sage'}">
+                ${c}
+              </button>
+            `).join('')}
+          </div>
+
+          <form id="add-audio-form" onsubmit="addAudio(event)" class="hidden bg-sageLight/50 border border-sage rounded-3xl p-6 mb-8 space-y-4">
+            <h3 class="font-display text-2xl font-bold text-oliveText">Новый аудиорассказ</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input id="au-title" required placeholder="Название рассказа" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <input id="au-author" required placeholder="Автор" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <select id="au-cat" class="px-4 py-2.5 rounded-2xl border border-sage bg-white">
+                ${cats.slice(1).map(c => `<option value="${c}">${c}</option>`).join('')}
+              </select>
+              <input id="au-dur" placeholder="Длительность" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <input id="au-desc" placeholder="Ссылка на аудио или описание (необязательно)" class="px-4 py-2.5 rounded-2xl border border-sage bg-white sm:col-span-2" />
+            </div>
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-sageDeep text-white font-bold text-sm">Сохранить в каталог</button>
+          </form>
+
+          ${filtered.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              ${filtered.map(tr => `
+                <div class="bg-white rounded-3xl border border-sage/60 p-5 shadow-sm flex items-center gap-4">
+                  <div class="w-12 h-12 rounded-full bg-pastelMint text-sageDark flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                  </div>
+                  <div class="flex-grow min-w-0">
+                    <div class="text-[11px] font-bold text-sageDark">${tr.category}${tr.duration ? ' · ' + tr.duration : ''}</div>
+                    <h3 class="font-display text-2xl font-bold text-oliveText truncate">${tr.title}</h3>
+                    <p class="text-xs text-oliveMuted">${tr.author}${tr.desc ? ' · ' + tr.desc : ''}</p>
+                  </div>
+                  <button onclick="deleteAudio(${tr.id})" class="edit-only text-xs font-bold text-rose-600 hover:underline shrink-0">Удалить</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="bg-sageLight/35 border-2 border-dashed border-sageDeep/40 rounded-3xl p-10 text-center">
+              <p class="text-oliveMuted mb-4">В этой подборке пока нет записей.</p>
+              <button onclick="document.getElementById('add-audio-form').classList.remove('hidden')" class="edit-only px-6 py-2.5 rounded-full bg-sageDeep text-white text-sm font-bold">+ Добавить аудиорассказ</button>
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function addAudio(e) {
+      e.preventDefault();
+      state.audioTracks.unshift({
+        id: Date.now(),
+        title: document.getElementById('au-title').value,
+        author: document.getElementById('au-author').value,
+        category: document.getElementById('au-cat').value,
+        duration: document.getElementById('au-dur').value,
+        desc: document.getElementById('au-desc').value
+      });
+      saveState();
+      renderApp();
+      showToast('Аудиорассказ добавлен!');
+    }
+    function deleteAudio(id) {
+      state.audioTracks = state.audioTracks.filter(x => x.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    // --- PAGE 7: НОВОСТИ ---
+    function renderNews() {
+      const tabs = ['Лента публикаций', 'Анонсы', 'Отчеты', 'Посты соцсетей', 'Архив по месяцам'];
+      const filtered = (newsFilter === 'Лента публикаций' || newsFilter === 'Архив по месяцам')
+        ? state.news
+        : state.news.filter(n => n.category === newsFilter);
+      return `
+        <section class="fade-in max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText">Новости</h1>
+            <button onclick="document.getElementById('add-news-form').classList.toggle('hidden')" class="edit-only px-5 py-2.5 rounded-full bg-sageDeep hover:bg-sageDark text-white text-sm font-bold transition">+ Добавить новость</button>
+          </div>
+
+          <div class="flex flex-wrap gap-2 mb-8">
+            ${tabs.map(t => `
+              <button onclick="newsFilter='${t}'; renderApp();" class="px-4 py-2 rounded-full text-sm font-semibold transition ${newsFilter === t ? 'bg-sageDeep text-white shadow-sm' : 'bg-sageLight/60 text-oliveText hover:bg-sage'}">
+                ${t}
+              </button>
+            `).join('')}
+          </div>
+
+          <form id="add-news-form" onsubmit="addNews(event)" class="hidden bg-sageLight/50 border border-sage rounded-3xl p-6 mb-8 space-y-4">
+            <h3 class="font-display text-2xl font-bold text-oliveText">Новая публикация</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select id="nw-cat" class="px-4 py-2.5 rounded-2xl border border-sage bg-white">
+                <option>Анонсы</option>
+                <option>Отчеты</option>
+                <option>Посты соцсетей</option>
+              </select>
+              <input id="nw-date" required placeholder="Дата" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <input id="nw-month" required placeholder="Месяц и год" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+            </div>
+            <input id="nw-title" required placeholder="Заголовок новости" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+            <textarea id="nw-text" required rows="3" placeholder="Текст публикации" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white"></textarea>
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-sageDeep text-white font-bold text-sm">Опубликовать</button>
+          </form>
+
+          ${filtered.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+              ${filtered.map(n => `
+                <article class="bg-white rounded-3xl border border-sage/60 p-5 shadow-sm flex flex-col">
+                  <div class="mb-4">${renderPhotoSlot(n.slot, 'Фото новости', 'aspect-[16/10]')}</div>
+                  <span class="text-xs font-bold text-sageDark mb-1">${n.date} · ${n.category}</span>
+                  <h3 class="font-display text-2xl font-bold text-oliveText leading-snug mb-2">${n.title}</h3>
+                  <p class="text-sm text-oliveMuted leading-relaxed flex-grow">${n.text}</p>
+                  <button onclick="deleteNews(${n.id})" class="edit-only self-start mt-3 text-xs font-bold text-rose-600 hover:underline">Удалить</button>
+                </article>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="bg-sageLight/35 border-2 border-dashed border-sageDeep/40 rounded-3xl p-10 text-center">
+              <p class="text-oliveMuted mb-4">Публикаций пока нет.</p>
+              <button onclick="document.getElementById('add-news-form').classList.remove('hidden')" class="edit-only px-6 py-2.5 rounded-full bg-sageDeep text-white text-sm font-bold">+ Добавить новость</button>
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function addNews(e) {
+      e.preventDefault();
+      const id = Date.now();
+      state.news.unshift({
+        id,
+        category: document.getElementById('nw-cat').value,
+        date: document.getElementById('nw-date').value,
+        month: document.getElementById('nw-month').value,
+        title: document.getElementById('nw-title').value,
+        text: document.getElementById('nw-text').value,
+        slot: 'news_' + id
+      });
+      saveState();
+      renderApp();
+      showToast('Новость добавлена!');
+    }
+    function deleteNews(id) {
+      state.news = state.news.filter(x => x.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    // --- PAGE 8: МЕДИАТЕКА (Clean album slots) ---
+    function renderMedia() {
+      return `
+        <section class="fade-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText">Медиатека</h1>
+              <p class="text-sm text-oliveMuted mt-1">Создавайте фотоальбомы и загружайте снимки с мероприятий</p>
+            </div>
+            <button onclick="document.getElementById('add-album-form').classList.toggle('hidden')" class="edit-only px-5 py-2.5 rounded-full bg-sageDeep hover:bg-sageDark text-white text-sm font-bold transition">+ Добавить альбом</button>
+          </div>
+
+          <form id="add-album-form" onsubmit="addAlbum(event)" class="hidden bg-sageLight/50 border border-sage rounded-3xl p-6 mb-8 space-y-4">
+            <h3 class="font-display text-2xl font-bold text-oliveText">Новый фотоальбом</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input id="al-title" required placeholder="Название альбома / мероприятия" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+              <input id="al-date" placeholder="Дата или месяц" class="px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+            </div>
+            <input id="al-desc" placeholder="Краткое описание (необязательно)" class="w-full px-4 py-2.5 rounded-2xl border border-sage bg-white" />
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-sageDeep text-white font-bold text-sm">Создать альбом</button>
+          </form>
+
+          ${state.albums.length ? `
+            <div class="space-y-8">
+              ${state.albums.map(al => `
+                <div class="bg-white rounded-3xl border border-sage/60 p-6 sm:p-8 shadow-sm">
+                  <div class="flex items-start justify-between gap-4 mb-5">
+                    <div>
+                      <span class="text-xs font-bold text-sageDark">${al.date}</span>
+                      <h2 class="font-display text-3xl font-bold text-oliveText">${al.title}</h2>
+                      <p class="text-sm text-oliveMuted">${al.desc}</p>
+                    </div>
+                    <button onclick="deleteAlbum(${al.id})" class="edit-only text-xs font-bold text-rose-600 hover:underline">Удалить альбом</button>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                    ${renderPhotoSlot('album_' + al.id + '_1', 'Место для фото 1')}
+                    ${renderPhotoSlot('album_' + al.id + '_2', 'Место для фото 2')}
+                    ${renderPhotoSlot('album_' + al.id + '_3', 'Место для фото 3')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="bg-sageLight/35 border-2 border-dashed border-sageDeep/40 rounded-3xl p-10 text-center">
+              <p class="text-oliveMuted mb-4">Альбомов пока нет. Включите режим редактирования, чтобы создать первый фотоальбом.</p>
+              <button onclick="document.getElementById('add-album-form').classList.remove('hidden')" class="edit-only px-6 py-2.5 rounded-full bg-sageDeep text-white text-sm font-bold">+ Добавить альбом</button>
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function addAlbum(e) {
+      e.preventDefault();
+      state.albums.unshift({
+        id: Date.now(),
+        title: document.getElementById('al-title').value,
+        date: document.getElementById('al-date').value,
+        desc: document.getElementById('al-desc').value
+      });
+      saveState();
+      renderApp();
+      showToast('Фотоальбом создан!');
+    }
+    function deleteAlbum(id) {
+      state.albums = state.albums.filter(x => x.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    // --- PAGE 9: ДЛЯ БОЙЦОВ И ГОСПИТАЛЕЙ ---
+    function renderSoldiers() {
+      return `
+        <section class="fade-in max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div class="bg-white rounded-3xl border border-sage/60 p-6 sm:p-10 shadow-sm space-y-6">
+            <div>
+              <h1 class="font-display text-4xl sm:text-5xl font-bold text-oliveText mb-4">Для бойцов и госпиталей</h1>
+              <div class="text-oliveText leading-relaxed max-w-3xl min-h-[120px]" data-editable="soldiers_intro" data-placeholder="Нажмите «Включить редактирование», чтобы добавить текст для раздела «Для бойцов и госпиталей»..."></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-2">
+              ${renderPhotoSlot('soldiers_1', 'Место для фото 1')}
+              ${renderPhotoSlot('soldiers_2', 'Место для фото 2')}
+              ${renderPhotoSlot('soldiers_3', 'Место для фото 3')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // --- PAGE 10: ОТЗЫВЫ ---
+    function renderReviewsPage() {
+      return `
+        <section class="fade-in bg-sageDeep py-14 px-4 sm:px-6 lg:px-8 min-h-[60vh]">
+          <div class="max-w-6xl mx-auto">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+              <div>
+                <h1 class="font-display text-4xl sm:text-5xl font-bold text-cream">Отзывы</h1>
+                <p class="text-cream/85 mt-2 text-sm sm:text-base" data-editable="reviewsSubtitle" data-placeholder="Нажмите «Включить редактирование», чтобы добавить описание раздела отзывов..."></p>
+              </div>
+              <button onclick="openReviewModal()" class="edit-only self-start sm:self-auto px-6 py-2.5 rounded-full bg-cream hover:bg-white text-oliveText font-bold text-sm shadow-sm transition">
+                + Добавить отзыв
+              </button>
+            </div>
+
+            ${state.reviews.length ? `
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                ${state.reviews.map(r => `
+                  <div class="flex flex-col gap-5">
+                    <div class="review-bubble p-6 text-oliveText text-sm leading-relaxed whitespace-pre-line">
+                      «${r.text}»
+                    </div>
+                    <div class="pl-3 flex items-center justify-between gap-2">
+                      <div>
+                        <div class="font-bold text-cream">${r.author}</div>
+                        ${r.role ? `<div class="text-xs text-cream/80">${r.role}</div>` : ''}
+                      </div>
+                      <button onclick="deleteReview(${r.id})" class="edit-only text-xs font-bold text-pastelYellow hover:underline">Удалить</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <div class="border-2 border-dashed border-cream/50 rounded-3xl p-12 text-center">
+                <p class="text-cream/90 mb-5 text-base">Отзывов пока нет.</p>
+                <button onclick="openReviewModal()" class="edit-only px-6 py-3 rounded-full bg-cream text-oliveText font-bold text-sm hover:bg-white transition">+ Добавить отзыв</button>
+              </div>
+            `}
+          </div>
+        </section>
+      `;
+    }
+
+    function openReviewModal() { document.getElementById('review-modal').classList.remove('hidden'); }
+    function closeReviewModal() { document.getElementById('review-modal').classList.add('hidden'); }
+    function submitReview(e) {
+      e.preventDefault();
+      state.reviews.unshift({
+        id: Date.now(),
+        author: document.getElementById('rev-author').value.trim(),
+        role: document.getElementById('rev-role').value.trim(),
+        text: document.getElementById('rev-text').value.trim()
+      });
+      saveState();
+      renderApp();
+      closeReviewModal();
+      e.target.reset();
+      showToast('Отзыв добавлен!');
+    }
+    function deleteReview(id) {
+      state.reviews = state.reviews.filter(x => x.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    function submitParticipation(e) {
+      e.preventDefault();
+      document.getElementById('participate-modal').classList.add('hidden');
+      e.target.reset();
+      showToast('Заявка принята!');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderNav();
+      renderApp();
+    });
+  </script>
+</body>
+</html>
